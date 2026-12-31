@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exploding Kittens — Room Lobby</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #141418; color: #f4f4f6; margin: 0; padding: 20px; }
+    .box { max-width: 720px; margin: 0 auto; background: #1f1f27; padding: 20px; border-radius: 12px; }
+    input, button { padding: 10px 14px; border-radius: 8px; border: none; font-size: 15px; }
+    button { background: #ff5a36; color: #fff; font-weight: 600; cursor: pointer; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .hand { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .card { background: #2c2c38; padding: 10px 12px; border-radius: 8px; cursor: pointer; border: 1px solid #444; }
+    .log { background: #121216; padding: 12px; border-radius: 8px; height: 180px; overflow-y: auto; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Exploding Kittens</h2>
+    <div id="lobby">
+      <div class="row">
+        <input id="nameInput" placeholder="Your nickname" />
+        <button id="createBtn">Create Room</button>
+      </div>
+      <div class="row">
+        <input id="codeInput" placeholder="4-letter code" maxlength="4" style="text-transform:uppercase" />
+        <button id="joinBtn">Join Room</button>
+      </div>
+    </div>
+
+    <div id="game" style="display:none;">
+      <p>Room: <strong id="roomCode"></strong> | Turn: <strong id="turnPlayer"></strong> | Deck left: <strong id="deckCount"></strong></p>
+      <div class="row">
+        <button id="startBtn">Start Game</button>
+        <button id="drawBtn">Draw Card</button>
+      </div>
+      <div>Players: <span id="playersList"></span></div>
+      <div class="hand" id="hand"></div>
+      <h3>Log</h3>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let currentRoom = null;
+
+    const $ = (id) => document.getElementById(id);
+    const addLog = (msg) => {
+      const d = document.createElement('div');
+      d.textContent = msg;
+      $('log').appendChild(d);
+      $('log').scrollTop = $('log').scrollHeight;
+    };
+
+    $('createBtn').onclick = () => {
+      socket.emit('createRoom', { name: $('nameInput').value.trim() || 'Player' });
+    };
+    $('joinBtn').onclick = () => {
+      socket.emit('joinRoom', {
+        code: $('codeInput').value.trim().toUpperCase(),
+        name: $('nameInput').value.trim() || 'Player'
+      });
+    };
+    $('startBtn').onclick = () => socket.emit('startGame', { code: currentRoom });
+    $('drawBtn').onclick = () => socket.emit('drawCard', { code: currentRoom });
+
+    socket.on('roomJoined', ({ code }) => {
+      currentRoom = code;
+      $('roomCode').textContent = code;
+      $('lobby').style.display = 'none';
+      $('game').style.display = 'block';
+    });
+
+    socket.on('gameState', (state) => {
+      $('playersList').textContent = state.players.map(p => `${p.name} (${p.cards})${p.alive ? '' : ' [OUT]'}`).join(', ');
+      $('turnPlayer').textContent = state.currentTurnName || '-';
+      $('deckCount').textContent = state.deckCount ?? 0;
+      $('hand').innerHTML = '';
+      (state.yourHand || []).forEach((card, idx) => {
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.textContent = card.label || card.type || card;
+        el.onclick = () => socket.emit('playCard', { code: currentRoom, index: idx });
+        $('hand').appendChild(el);
+      });
+    });
+
+    socket.on('log', addLog);
+    socket.on('errorMsg', (msg) => alert(msg));
+  </script>
+</body>
+</html>
